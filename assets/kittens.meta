@@ -1,0 +1,17 @@
+{
+  "ver": "1.2.0",
+  "importer": "directory",
+  "imported": true,
+  "uuid": "7cd138f1-0fbe-4e86-b36a-0b52c8fe5aad",
+  "files": [],
+  "subMetas": {},
+  "userData": {
+    "isBundle": true,
+    "bundleConfigID": "default",
+    "bundleName": "kittens",
+    "priority": 2,
+    "compressionType": {
+      "wechatgame": "subpackage"
+    }
+  }
+}
