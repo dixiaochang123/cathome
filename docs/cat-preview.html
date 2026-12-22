@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>cathome · 猫头识别系统预览</title>
+<style>
+  body { margin: 0; padding: 24px 28px 40px; background: #FFF8EC; color: #3B3028;
+         font: 14px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: #8A7B6C; margin: 0 0 20px; }
+  h2 { font-size: 15px; margin: 22px 0 6px; padding-left: 8px; border-left: 4px solid #FF9F45; }
+  .note { color: #8A7B6C; font-size: 12px; margin: 0 0 8px; }
+  canvas { display: block; background: #fff; border: 2px solid #D8C7B0; border-radius: 12px; }
+  .legend { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 6px; font-size: 12px; color: #8A7B6C; }
+</style>
+</head>
+<body>
+<h1>cathome · 猫头识别系统预览</h1>
+<p class="sub">与 <code>assets/scripts/game/CatPainter.ts</code> 绘制逻辑 1:1 对应（Canvas 2D 复刻）。</p>
+
+<h2>① LOD-A 展示级 · r = 30（首页猫屋 / 领养页 / 结算）</h2>
+<p class="note">内耳、虹膜 + 瞳孔 + 高光、嘴线、腮红、4 根胡须全部开启。</p>
+<canvas id="c1" width="1120" height="150"></canvas>
+
+<h2>② LOD-B 箱内级 · r = 14（6 列布局）与 r = 12（8 列布局，最小）</h2>
+<p class="note">只保留主特征 + 耳型 + 眼色。这是玩家实际盯着看的尺寸。</p>
+<canvas id="c2" width="1120" height="130"></canvas>
+
+<h2>③ 色弱校验 · 灰度图（r = 30）</h2>
+<p class="note">任意两只在灰度下必须仍可区分。色相相近的靠耳型 / 脸型 / 眼色补位。</p>
+<canvas id="c3" width="1120" height="150"></canvas>
+
+<h2>④ 剪影测试 · 全部涂黑</h2>
+<p class="note">轮廓（耳型 + 脸型）贡献的区分度。</p>
+<canvas id="c4" width="1120" height="130"></canvas>
+
+<h2>⑤ 实战观感 · 8 列 × 2 行布局中的纸箱</h2>
+<p class="note">箱宽 42 / 猫头 r = 12 / 格高 28 —— 最苛刻的场景。</p>
+<canvas id="c5" width="1120" height="330"></canvas>
+
+<h2>⑥ 表情变体</h2>
+<p class="note">normal 圆眼 · smug 眯眼得意（嘲讽气泡）· sleep 闭眼打盹（首页空状态）</p>
+<canvas id="c6" width="1120" height="120"></canvas>
+
+<div class="legend">
+  <span>耳型：尖立 / 圆耳 / 小圆耳 / 大耳</span>
+  <span>脸型：圆 / 扁圆 / 楔形</span>
+  <span>眼色：琥珀黄 / 天蓝 / 绿 / 铜</span>
+</div>
+
+<script>
+// ============ 与 CatPainter.ts 完全一致的数据 ============
+const COATS = [
+  { id: 1, name: '橘猫', nick: '橘橘', base: '#F4A63A', dark: '#C9701C', accent: null, pattern: 'stripes', ear: 'point', earL: '#C9701C', earR: '#C9701C', face: 'round', eye: '#FFD23F', muzzle: null, earInner: '#F7C6B0' },
+  { id: 2, name: '黑猫', nick: '煤球', base: '#3E3D48', dark: '#26252E', accent: null, pattern: 'solid', ear: 'point', earL: '#26252E', earR: '#26252E', face: 'round', eye: '#FFD23F', muzzle: null, earInner: '#6B5A5A' },
+  { id: 3, name: '白猫', nick: '雪球', base: '#FDFAF3', dark: '#D9D0C2', accent: null, pattern: 'solid', ear: 'round', earL: '#E4DCCF', earR: '#E4DCCF', face: 'round', eye: '#6EC1E4', muzzle: null, earInner: '#F7B8C0' },
+  { id: 4, name: '灰猫', nick: '小雾', base: '#6E7078', dark: '#4A4C53', accent: null, pattern: 'solid', ear: 'point', earL: '#4A4C53', earR: '#4A4C53', face: 'wide', eye: '#8FD694', muzzle: null, earInner: '#A9A9A9' },
+  { id: 5, name: '奶牛猫', nick: '奶糖', base: '#FDFAF3', dark: '#2B2A33', accent: null, pattern: 'eyepatch', ear: 'point', earL: '#2B2A33', earR: '#FDFAF3', face: 'round', eye: '#FFD23F', muzzle: null, earInner: '#F7B8C0', eyeOnDark: [true, false] },
+  { id: 6, name: '三花猫', nick: '花花', base: '#FDFAF3', dark: '#2B2A33', accent: '#F4A63A', pattern: 'split', ear: 'point', earL: '#2B2A33', earR: '#F4A63A', face: 'round', eye: '#8FD694', muzzle: null, earInner: '#F7B8C0', eyeOnDark: [true, false] },
+  { id: 7, name: '暹罗猫', nick: '可可', base: '#F0E3CB', dark: '#5E4130', accent: null, pattern: 'mask', ear: 'big', earL: '#5E4130', earR: '#5E4130', face: 'wedge', eye: '#6EC1E4', muzzle: null, earInner: '#8A6A52' },
+  { id: 8, name: '狸花猫', nick: '虎斑', base: '#A97540', dark: '#5E3A18', accent: null, pattern: 'tabby', ear: 'point', earL: '#5E3A18', earR: '#5E3A18', face: 'round', eye: '#8FD694', muzzle: null, earInner: '#D9A98A' },
+  { id: 9, name: '橘白猫', nick: '团子', base: '#FDFAF3', dark: '#F4A63A', accent: null, pattern: 'cap', ear: 'point', earL: '#F4A63A', earR: '#F4A63A', face: 'round', eye: '#FFD23F', muzzle: null, earInner: '#F7C6B0' },
+  { id: 10, name: '白脸猫', nick: '阿墨', base: '#2B2A33', dark: '#FDFAF3', accent: null, pattern: 'vee', ear: 'point', earL: '#2B2A33', earR: '#2B2A33', face: 'round', eye: '#FFD23F', muzzle: null, earInner: '#6B5A5A' },
+  { id: 11, name: '棕猫', nick: '咖啡', base: '#7A4A2A', dark: '#4B2A15', accent: null, pattern: 'muzzle', ear: 'round', earL: '#4B2A15', earR: '#4B2A15', face: 'wide', eye: '#FFD23F', muzzle: '#C89B72', earInner: '#B98A6A' },
+  { id: 12, name: '蓝猫', nick: '蓝蓝', base: '#7C9EE0', dark: '#4A66A8', accent: null, pattern: 'muzzle', ear: 'small', earL: '#4A66A8', earR: '#4A66A8', face: 'wide', eye: '#E0A458', muzzle: '#EDF2FB', earInner: '#A9B7D6' },
+  { id: 13, name: '斑点猫', nick: '蛋挞', base: '#EFD27A', dark: '#6B4423', accent: null, pattern: 'spots', ear: 'point', earL: '#6B4423', earR: '#6B4423', face: 'round', eye: '#8FD694', muzzle: null, earInner: '#E0B58A' },
+  { id: 14, name: '红猫', nick: '辣椒', base: '#CF4B2C', dark: '#8F2D17', accent: null, pattern: 'chin', ear: 'point', earL: '#8F2D17', earR: '#8F2D17', face: 'wedge', eye: '#FFD23F', muzzle: '#FDFAF3', earInner: '#E89A84' },
+];
+const byId = (id) => COATS[Math.abs(id - 1) % COATS.length];
+
+function hex(s, alpha = 255) {
+  const v = parseInt(s.slice(1), 16);
+  return `rgba(${(v >> 16) & 255},${(v >> 8) & 255},${v & 255},${alpha / 255})`;
+}
+function luminance(s) {
+  const v = parseInt(s.slice(1), 16);
+  return (0.2126 * ((v >> 16) & 255) + 0.7152 * ((v >> 8) & 255) + 0.0722 * (v & 255)) / 255;
+}
+const INK = '#3B3028', NOSE = '#E58A8A', BLUSH = 'rgba(244,155,155,0.43)';
+const WHISKER = 'rgba(59,48,40,0.59)', PUPIL = '#2A2420', PUPIL_DARK = '#14120F', GLINT = '#FFFFFF', MOUTH = '#3B3028';
+
+// ============ Graphics 风格 shim ============
+let SIL = false; // 剪影模式：全部涂黑
+function makeG(ctx) {
+  const g = {
+    ctx,
+    set fillColor(v) { ctx.fillStyle = SIL ? '#000' : v; },
+    set strokeColor(v) { ctx.strokeStyle = SIL ? '#000' : v; },
+    set lineWidth(v) { ctx.lineWidth = v; },
+    moveTo(x, y) { ctx.beginPath(); ctx.moveTo(x, y); },
+    lineTo(x, y) { ctx.lineTo(x, y); },
+    quadraticCurveTo(a, b, c, d) { ctx.quadraticCurveTo(a, b, c, d); },
+    close() { ctx.closePath(); },
+    circle(x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); },
+    ellipse(x, y, rx, ry) { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); },
+    rect(x, y, w, h) { ctx.beginPath(); ctx.rect(x, y, w, h); },
+    roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); },
+    fill() { ctx.fill(); },
+    stroke() { ctx.stroke(); },
+  };
+  return g;
+}
+
+// ============ 与 CatPainter.ts 一致的绘制逻辑 ============
+function faceRadii(r, f) {
+  switch (f) {
+    case 'wide': return { rx: r * 1.08, ry: r * 0.94 };
+    case 'wedge': return { rx: r * 0.9, ry: r };
+    default: return { rx: r, ry: r };
+  }
+}
+const EARS = {
+  point: { ox: 0.92, oy: -0.42, tx: 0.52, ty: -1.18, ix: 0.12, iy: -0.86, round: false },
+  big: { ox: 0.96, oy: -0.34, tx: 0.64, ty: -1.42, ix: 0.16, iy: -0.90, round: false },
+  round: { ox: 0.90, oy: -0.46, tx: 0.52, ty: -1.06, ix: 0.14, iy: -0.84, round: true },
+  small: { ox: 0.82, oy: -0.58, tx: 0.48, ty: -1.00, ix: 0.20, iy: -0.84, round: true },
+};
+function earPath(g, cx, cy, rx, ry, e, side) {
+  const ox = cx + side * e.ox * rx, oy = cy + e.oy * ry;
+  const tx = cx + side * e.tx * rx, ty = cy + e.ty * ry;
+  const ix = cx + side * e.ix * rx, iy = cy + e.iy * ry;
+  g.moveTo(ox, oy);
+  if (e.round) {
+    g.quadraticCurveTo(cx + side * e.ox * 1.02 * rx, cy + e.ty * 1.02 * ry, tx, ty);
+    g.quadraticCurveTo(cx + side * e.ix * 1.6 * rx, cy + e.ty * 0.98 * ry, ix, iy);
+  } else {
+    g.lineTo(tx, ty); g.lineTo(ix, iy);
+  }
+  g.close();
+}
+function earInnerPath(g, cx, cy, rx, ry, e, side, k = 0.55) {
+  const mx = (e.ox + e.tx + e.ix) / 3, my = (e.oy + e.ty + e.iy) / 3;
+  const px = (n) => cx + side * (mx + (n - mx) * k) * rx;
+  const py = (n) => cy + (my + (n - my) * k) * ry;
+  g.moveTo(px(e.ox), py(e.oy)); g.lineTo(px(e.tx), py(e.ty)); g.lineTo(px(e.ix), py(e.iy)); g.close();
+}
+function inEllipse(g, cx, cy, rx, ry, dx, dy, prx, pry) {
+  g.ellipse(cx + dx * rx, cy + dy * ry, prx * rx, pry * ry);
+}
+function vBar(g, cx, cy, rx, ry, r, x, y0, y1, w) {
+  g.lineWidth = w * r;
+  g.moveTo(cx + x * rx, cy + y0 * ry);
+  g.lineTo(cx + x * rx, cy + y1 * ry);
+  g.stroke();
+}
+function drawPattern(g, cx, cy, rx, ry, r, c) {
+  const dark = hex(c.dark);
+  switch (c.pattern) {
+    case 'stripes':
+      g.strokeColor = dark;
+      vBar(g, cx, cy, rx, ry, r, -0.36, -0.80, -0.30, 0.22);
+      vBar(g, cx, cy, rx, ry, r, 0, -0.90, -0.22, 0.24);
+      vBar(g, cx, cy, rx, ry, r, 0.36, -0.80, -0.30, 0.22);
+      break;
+    case 'eyepatch':
+      g.fillColor = dark; inEllipse(g, cx, cy, rx, ry, -0.32, -0.14, 0.60, 0.60); g.fill(); break;
+    case 'split':
+      g.fillColor = dark; inEllipse(g, cx, cy, rx, ry, -0.38, -0.10, 0.55, 0.55); g.fill();
+      g.fillColor = hex(c.accent); inEllipse(g, cx, cy, rx, ry, 0.38, -0.10, 0.55, 0.55); g.fill(); break;
+    case 'cap':
+      g.fillColor = dark; inEllipse(g, cx, cy, rx, ry, 0, -0.46, 0.80, 0.50); g.fill(); break;
+    case 'mask':
+      g.fillColor = hex(c.dark, 240); inEllipse(g, cx, cy, rx, ry, 0, 0.30, 0.74, 0.58); g.fill(); break;
+    case 'tabby':
+      g.strokeColor = dark;
+      vBar(g, cx, cy, rx, ry, r, -0.36, -0.80, -0.34, 0.22);
+      vBar(g, cx, cy, rx, ry, r, 0, -0.90, -0.26, 0.24);
+      vBar(g, cx, cy, rx, ry, r, 0.36, -0.80, -0.34, 0.22);
+      g.lineWidth = 0.14 * r;
+      g.moveTo(cx - 0.94 * rx, cy - 0.12 * ry); g.lineTo(cx - 0.52 * rx, cy - 0.06 * ry);
+      g.moveTo(cx + 0.94 * rx, cy - 0.12 * ry); g.lineTo(cx + 0.52 * rx, cy - 0.06 * ry);
+      g.moveTo(cx - 0.90 * rx, cy + 0.20 * ry); g.lineTo(cx - 0.56 * rx, cy + 0.22 * ry);
+      g.moveTo(cx + 0.90 * rx, cy + 0.20 * ry); g.lineTo(cx + 0.56 * rx, cy + 0.22 * ry);
+      g.stroke(); break;
+    case 'vee':
+      g.fillColor = dark; inEllipse(g, cx, cy, rx, ry, 0, 0.42, 0.72, 0.50); g.fill();
+      g.strokeColor = dark; vBar(g, cx, cy, rx, ry, r, 0, -0.56, 0.30, 0.34); break;
+    case 'muzzle':
+      g.fillColor = hex(c.muzzle); inEllipse(g, cx, cy, rx, ry, 0, 0.52, 0.58, 0.36); g.fill(); break;
+    case 'spots':
+      g.fillColor = dark;
+      inEllipse(g, cx, cy, rx, ry, 0, -0.44, 0.38, 0.38); g.fill();
+      inEllipse(g, cx, cy, rx, ry, -0.50, 0.28, 0.34, 0.34); g.fill();
+      inEllipse(g, cx, cy, rx, ry, 0.50, 0.28, 0.34, 0.34); g.fill(); break;
+    case 'chin':
+      g.fillColor = hex(c.muzzle); inEllipse(g, cx, cy, rx, ry, 0, 0.56, 0.56, 0.34); g.fill(); break;
+  }
+}
+function drawCat(g, id, x, y, r, mood = 'normal') {
+  const c = byId(id);
+  const { rx, ry } = faceRadii(r, c.face);
+  const lw = Math.max(1, r * 0.11);
+  const detail = r >= 22;
+  const e = EARS[c.ear];
+  const cx = x, cy = y;
+
+  g.lineWidth = lw; g.strokeColor = INK;
+  g.fillColor = hex(c.earL); earPath(g, cx, cy, rx, ry, e, -1); g.fill(); g.stroke();
+  g.fillColor = hex(c.earR); earPath(g, cx, cy, rx, ry, e, 1); g.fill(); g.stroke();
+  if (detail) {
+    g.fillColor = hex(c.earInner);
+    earInnerPath(g, cx, cy, rx, ry, e, -1); g.fill();
+    earInnerPath(g, cx, cy, rx, ry, e, 1); g.fill();
+  }
+  g.fillColor = hex(c.base); g.ellipse(cx, cy, rx, ry); g.fill();
+  drawPattern(g, cx, cy, rx, ry, r, c);
+  g.strokeColor = INK; g.lineWidth = lw; g.ellipse(cx, cy, rx, ry); g.stroke();
+
+  const ex = 0.40 * rx, ey = -0.02 * ry;
+  const baseDark = luminance(c.base) < 0.45;
+  const onDark = c.eyeOnDark || [baseDark, baseDark];
+  if (mood === 'smug') {
+    g.strokeColor = INK; g.lineWidth = Math.max(1.2, r * 0.13);
+    g.moveTo(cx - ex - r * 0.16, cy + ey); g.lineTo(cx - ex + r * 0.16, cy + ey);
+    g.moveTo(cx + ex - r * 0.16, cy + ey); g.lineTo(cx + ex + r * 0.16, cy + ey);
+    g.stroke();
+  } else if (mood === 'sleep') {
+    g.strokeColor = INK; g.lineWidth = Math.max(1.2, r * 0.12);
+    g.moveTo(cx - ex - r * 0.17, cy + ey - r * 0.03);
+    g.quadraticCurveTo(cx - ex, cy + ey + r * 0.14, cx - ex + r * 0.17, cy + ey - r * 0.03);
+    g.moveTo(cx + ex - r * 0.17, cy + ey - r * 0.03);
+    g.quadraticCurveTo(cx + ex, cy + ey + r * 0.14, cx + ex + r * 0.17, cy + ey - r * 0.03);
+    g.stroke();
+  } else if (detail) {
+    const iris = hex(c.eye);
+    for (let s = -1; s <= 1; s += 2) {
+      const px = cx + s * ex, py = cy + ey;
+      g.fillColor = iris; g.circle(px, py, r * 0.16); g.fill();
+      g.fillColor = onDark[s < 0 ? 0 : 1] ? PUPIL_DARK : PUPIL; g.circle(px, py, r * 0.09); g.fill();
+      g.fillColor = GLINT; g.circle(px - r * 0.05, py - r * 0.06, r * 0.04); g.fill();
+    }
+  } else {
+    for (let s = -1; s <= 1; s += 2) {
+      const dark = onDark[s < 0 ? 0 : 1];
+      g.fillColor = dark ? hex(c.eye) : PUPIL;
+      g.circle(cx + s * ex, cy + ey, r * 0.13); g.fill();
+    }
+  }
+
+  g.fillColor = NOSE;
+  g.moveTo(cx - r * 0.12, cy + r * 0.30); g.lineTo(cx + r * 0.12, cy + r * 0.30);
+  g.lineTo(cx, cy + r * 0.44); g.close(); g.fill();
+
+  if (detail && mood !== 'smug') {
+    g.strokeColor = MOUTH; g.lineWidth = Math.max(1, r * 0.06);
+    g.moveTo(cx - r * 0.20, cy + r * 0.56);
+    g.quadraticCurveTo(cx - r * 0.10, cy + r * 0.66, cx, cy + r * 0.48);
+    g.quadraticCurveTo(cx + r * 0.10, cy + r * 0.66, cx + r * 0.20, cy + r * 0.56);
+    g.stroke();
+  }
+  if (detail && mood !== 'smug') {
+    g.fillColor = BLUSH;
+    inEllipse(g, cx, cy, rx, ry, -0.60, 0.32, 0.15, 0.11); g.fill();
+    inEllipse(g, cx, cy, rx, ry, 0.60, 0.32, 0.15, 0.11); g.fill();
+  }
+  if (detail || r >= 14) {
+    g.strokeColor = WHISKER; g.lineWidth = Math.max(0.8, r * 0.05);
+    const y0 = detail ? 0.40 : 0.46;
+    g.moveTo(cx - r * 0.20, cy + r * y0); g.lineTo(cx - r * 0.75, cy + r * (y0 - 0.06));
+    g.moveTo(cx + r * 0.20, cy + r * y0); g.lineTo(cx + r * 0.75, cy + r * (y0 - 0.06));
+    if (detail) {
+      g.moveTo(cx - r * 0.20, cy + r * 0.52); g.lineTo(cx - r * 0.72, cy + r * 0.56);
+      g.moveTo(cx + r * 0.20, cy + r * 0.52); g.lineTo(cx + r * 0.72, cy + r * 0.56);
+    }
+    g.stroke();
+  }
+}
+
+// ============ 排版 ============
+const W = 1120, STEP = W / 14;
+function row(id, r, y, label) {
+  const cv = document.getElementById(id);
+  const ctx = cv.getContext('2d');
+  const g = makeG(ctx);
+  ctx.textAlign = 'center';
+  for (let i = 0; i < 14; i++) {
+    const x = STEP * i + STEP / 2;
+    drawCat(g, i + 1, x, y, r);
+    if (label) {
+      ctx.fillStyle = '#3B3028'; ctx.font = '12px sans-serif';
+      ctx.fillText(COATS[i].name, x, y + r + 34);
+    }
+  }
+}
+row('c1', 30, 62, true);
+{
+  const cv = document.getElementById('c2'); const ctx = cv.getContext('2d'); const g = makeG(ctx);
+  for (let i = 0; i < 14; i++) {
+    const x = STEP * i + STEP / 2;
+    drawCat(g, i + 1, x, 34, 14);
+    drawCat(g, i + 1, x, 92, 12);
+  }
+}
+{
+  const cv = document.getElementById('c3'); const ctx = cv.getContext('2d');
+  ctx.filter = 'grayscale(1)';
+  const g = makeG(ctx); ctx.textAlign = 'center';
+  for (let i = 0; i < 14; i++) {
+    const x = STEP * i + STEP / 2;
+    drawCat(g, i + 1, x, 62, 30);
+    ctx.fillStyle = '#3B3028'; ctx.font = '12px sans-serif'; ctx.fillText(COATS[i].name, x, 132);
+  }
+}
+SIL = true; row('c4', 30, 62, false); SIL = false;
+{
+  // ⑤ 实战：8 列 × 2 行，箱宽 42 / r=12 / 格高 28（最苛刻场景）
+  const cv = document.getElementById('c5'); const ctx = cv.getContext('2d'); const g = makeG(ctx);
+  const cols = 8, margin = 13, gap = 4, bw = 42, slotH = 28, pad = 8, foot = 6, r = 12;
+  const bh = 4 * slotH + pad * 2 + foot; // 134
+  const ox = (W - 390) / 2;              // 390 宽布局居中
+  const boxCats = [
+    [1, 1, 5, 5], [2, 2, 9], [3, 3, 3, 3], [4, 12, 4], [6, 6, 13], [7], [8, 8, 10], [11, 11, 14, 14],
+    [5, 1, 9], [13, 13, 6], [10, 10, 2, 2], [12, 4, 12], [14, 7, 11], [3, 9, 3], [8, 1, 8, 6], [2, 10, 4],
+  ];
+  for (let i = 0; i < 16; i++) {
+    const col = i % cols, rw = Math.floor(i / cols);
+    const bx = ox + margin + col * (bw + gap);
+    const by = 22 + rw * (bh + 40);
+    // 箱体：硬投影 → 正面 → 内壁 → 前挡板 → 描边
+    g.fillColor = '#C49A68'; g.roundRect(bx, by + 4, bw, bh, 10); g.fill();
+    g.fillColor = '#D9B382'; g.roundRect(bx, by, bw, bh, 10); g.fill();
+    g.fillColor = '#C49A68'; g.roundRect(bx, by + bh - foot, bw, foot, 4); g.fill();
+    g.strokeColor = '#8A6238'; g.lineWidth = 2; g.roundRect(bx, by, bw, bh, 10); g.stroke();
+    const t = boxCats[i];
+    for (let k = 0; k < t.length; k++) {
+      drawCat(g, t[k], bx + bw / 2, by + bh - foot - pad - r - k * slotH, r);
+    }
+  }
+}
+{
+  const cv = document.getElementById('c6'); const ctx = cv.getContext('2d'); const g = makeG(ctx);
+  const moods = ['normal', 'smug', 'sleep'];
+  for (let i = 0; i < 14; i++) {
+    const x = STEP * i + STEP / 2;
+    drawCat(g, i + 1, x, 42, 26, moods[i % 3]);
+  }
+  ctx.textAlign = 'center'; ctx.fillStyle = '#8A7B6C'; ctx.font = '12px sans-serif';
+  ctx.fillText('normal / smug / sleep 循环', W / 2, 104);
+}
+</script>
+</body>
+</html>

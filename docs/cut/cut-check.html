@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>cathome · 抠图质量验证</title>
+<style>
+  body { margin:0; padding:24px 28px 40px; background:#FFF8EC; color:#3B3028;
+         font:14px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:#8A7B6C; margin:0 0 18px; }
+  h2 { font-size:15px; margin:22px 0 6px; padding-left:8px; border-left:4px solid #FF9F45; }
+  .note { color:#8A7B6C; font-size:12px; margin:0 0 10px; }
+  .grid { display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; }
+  .cell { text-align:center; }
+  .cell span { display:block; font-size:11px; color:#8A7B6C; margin-top:4px; }
+  .pad { padding:10px; border-radius:12px; display:inline-block; }
+  img { display:block; }
+</style>
+</head>
+<body>
+<h1>抠图质量验证 · 日系卡通猫头</h1>
+<p class="sub">洋红底专门用来暴露残留的假透明棋盘格与白边 —— 任何灰白残留都会在洋红上非常刺眼。</p>
+
+<h2>① 四种底色 · 256px</h2>
+<p class="note">纸箱棕 = 箱内实际环境；洋红 = 抠图质检；深色 = 夜景主题；草绿 = 地面。</p>
+<div class="grid" id="g1"></div>
+
+<h2>② 尺寸阶梯 · 纸箱棕底</h2>
+<p class="note">128 / 64 / 48 / 40 / 28 / 24 px —— 24px 是 8 列布局的最小尺寸。</p>
+<div class="grid" id="g2"></div>
+
+<h2>③ 尺寸阶梯 · 洋红质检底</h2>
+<p class="note">小尺寸下白边是否会被放大成可见的白圈。</p>
+<div class="grid" id="g3"></div>
+
+<h2>④ 实战模拟 · 8 列纸箱（箱宽 42 / r=12 / 格高 28）</h2>
+<p class="note">最苛刻场景：4 只猫堆叠在 42px 宽的纸箱里。</p>
+<div id="sim"></div>
+
+<script>
+const A = '../cut/Japanese_kawaii_cartoon_style__2026-12-07T07-22-42-cut.png';
+const B = '../cut/Japanese_kawaii_cartoon_style__2026-12-07T07-22-54-cut.png';
+const BGS = [
+  ['纸箱棕', '#D9B382'],
+  ['洋红质检', '#FF00FF'],
+  ['深色', '#2A2420'],
+  ['草绿', '#A8DE96'],
+];
+const g1 = document.getElementById('g1');
+BGS.forEach(([n, c]) => {
+  [A, B].forEach((src, i) => {
+    const d = document.createElement('div');
+    d.className = 'cell';
+    d.innerHTML = `<div class="pad" style="background:${c}"><img src="${src}" width="256" height="256"></div><span>${n} · ${i ? '暹罗' : '橘猫'}</span>`;
+    g1.appendChild(d);
+  });
+});
+const SIZES = [128, 64, 48, 40, 28, 24];
+function ladder(id, bg) {
+  const el = document.getElementById(id);
+  [A, B].forEach((src, i) => {
+    SIZES.forEach(s => {
+      const d = document.createElement('div');
+      d.className = 'cell';
+      d.innerHTML = `<div class="pad" style="background:${bg};padding:4px"><img src="${src}" width="${s}" height="${s}"></div><span>${i ? '暹罗' : '橘猫'} ${s}</span>`;
+      el.appendChild(d);
+    });
+  });
+}
+ladder('g2', '#D9B382');
+ladder('g3', '#FF00FF');
+
+// ④ 实战
+const sim = document.getElementById('sim');
+const cols = 8, margin = 13, gap = 4, bw = 42, slotH = 28, pad = 8, foot = 6, r = 12;
+const bh = 4 * slotH + pad * 2 + foot;
+const stack = [
+  [A,A,B,B],[B,A,B],[A,A,A,A],[B,B,A],[A,B,A,B],[A],[B,B,B],[A,A,B],
+  [B,A,A],[A,B,B],[B,B,B,B],[A,B,A],[B,A,B],[A,A,B,A],[B,B,A],[A,B,B,A],
+];
+let html = '<div style="position:relative;width:390px;height:' + (bh*2+56) + 'px;background:#CDEBFA;border-radius:12px;">';
+for (let i = 0; i < 16; i++) {
+  const col = i % cols, rw = Math.floor(i / cols);
+  const bx = margin + col * (bw + gap), by = 20 + rw * (bh + 36);
+  html += `<div style="position:absolute;left:${bx}px;top:${by}px;width:${bw}px;height:${bh}px;
+            background:#D9B382;border:2px solid #8A6238;border-radius:10px;box-sizing:border-box;"></div>`;
+  const t = stack[i];
+  for (let k = 0; k < t.length; k++) {
+    const cy = by + bh - foot - pad - r - k * slotH;
+    html += `<img src="${t[k]}" width="${r*2}" height="${r*2}"
+             style="position:absolute;left:${bx + bw/2 - r}px;top:${cy - r}px;">`;
+  }
+}
+html += '</div>';
+sim.innerHTML = html;
+</script>
+</body>
+</html>

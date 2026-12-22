@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>cathome · 写实贴图小尺寸可辨性测试</title>
+<style>
+  body { margin:0; padding:24px 28px 40px; background:#FFF8EC; color:#3B3028;
+         font:14px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:#8A7B6C; margin:0 0 18px; }
+  h2 { font-size:15px; margin:22px 0 6px; padding-left:8px; border-left:4px solid #FF9F45; }
+  .note { color:#8A7B6C; font-size:12px; margin:0 0 10px; }
+  table { border-collapse:collapse; margin-bottom:8px; }
+  td, th { padding:6px 10px; text-align:center; vertical-align:middle; }
+  th { font-size:12px; color:#8A7B6C; font-weight:normal; }
+  .lab { font-size:12px; color:#3B3028; text-align:left; white-space:nowrap; }
+  .box  { background:#D9B382; border:2px solid #8A6238; border-radius:8px; display:inline-block; padding:3px; }
+  .cream{ background:#FFF8EC; border:2px solid #D8C7B0; border-radius:8px; display:inline-block; padding:3px; }
+  img { display:block; border-radius:50%; }
+  .gray { filter: grayscale(1); }
+  .sil  { filter: brightness(0); }
+  .row { display:flex; gap:14px; align-items:flex-end; flex-wrap:wrap; }
+</style>
+</head>
+<body>
+<h1>写实贴图 · 小尺寸可辨性测试</h1>
+<p class="sub">左边是贴图原始尺寸，右边逐级缩小到箱内实际显示尺寸。圆形裁切、背景用纸箱色与奶油色两种实测。</p>
+
+<h2>① 尺寸阶梯 · 纸箱底色（箱内实际环境）</h2>
+<p class="note">箱内 r=12 → 直径 24px；r=14 → 28px；r=20 → 40px；首页猫屋 r=26 → 52px。</p>
+<table id="t1"></table>
+
+<h2>② 尺寸阶梯 · 奶油底色（面板 / 领养页环境）</h2>
+<table id="t2"></table>
+
+<h2>③ 灰度校验（色弱友好）</h2>
+<p class="note">写实毛发在灰度下是否还能区分两种猫。</p>
+<table id="t3"></table>
+
+<h2>④ 剪影测试</h2>
+<p class="note">写实贴图涂黑后轮廓是否还有区分度。</p>
+<table id="t4"></table>
+
+<h2>⑤ 实战模拟 · 8 列布局纸箱（箱宽 42 / r=12 / 格高 28）</h2>
+<p class="note">最苛刻场景：直径 24px，4 只猫堆叠。</p>
+<div id="sim"></div>
+
+<script>
+const A = 'Photorealistic_front_facing_po_2026-12-07T07-18-43.png'; // 橘猫
+const B = 'Photorealistic_front_facing_po_2026-12-07T07-18-56.png'; // 暹罗
+const SIZES = [128, 64, 48, 40, 28, 24];
+
+function build(tableId, cls, filter) {
+  const t = document.getElementById(tableId);
+  let head = '<tr><th class="lab">品种</th>' + SIZES.map(s => `<th>${s}px</th>`).join('') + '</tr>';
+  let rows = '';
+  [['橘猫', A], ['暹罗猫', B]].forEach(([n, src]) => {
+    rows += `<tr><td class="lab">${n}</td>` + SIZES.map(s =>
+      `<td><span class="${cls}"><img src="${src}" width="${s}" height="${s}" class="${filter}"></span></td>`).join('') + '</tr>';
+  });
+  t.innerHTML = head + rows;
+}
+build('t1', 'box', '');
+build('t2', 'cream', '');
+build('t3', 'cream', 'gray');
+build('t4', 'cream', 'sil');
+
+// ⑤ 实战模拟
+const sim = document.getElementById('sim');
+const cols = 8, margin = 13, gap = 4, bw = 42, slotH = 28, pad = 8, foot = 6, r = 12;
+const bh = 4 * slotH + pad * 2 + foot;
+const stack = [
+  [A,A,B,B],[B,A,B],[A,A,A,A],[B,B,A],[A,B,A,B],[A],[B,B,B],[A,A,B],
+  [B,A,A],[A,B,B],[B,B,B,B],[A,B,A],[B,A,B],[A,A,B,A],[B,B,A],[A,B,B,A],
+];
+let html = '<div style="position:relative;width:390px;height:' + (bh*2+48) + 'px;background:#CDEBFA;border-radius:12px;">';
+for (let i = 0; i < 16; i++) {
+  const col = i % cols, rw = Math.floor(i / cols);
+  const bx = margin + col * (bw + gap), by = 20 + rw * (bh + 30);
+  html += `<div style="position:absolute;left:${bx}px;top:${by}px;width:${bw}px;height:${bh}px;
+            background:#D9B382;border:2px solid #8A6238;border-radius:10px;box-sizing:border-box;"></div>`;
+  const t = stack[i];
+  for (let k = 0; k < t.length; k++) {
+    const cy = by + bh - foot - pad - r - k * slotH;
+    html += `<img src="${t[k]}" width="${r*2}" height="${r*2}"
+             style="position:absolute;left:${bx + bw/2 - r}px;top:${cy - r}px;border-radius:50%;">`;
+  }
+}
+html += '</div>';
+sim.innerHTML = html;
+</script>
+</body>
+</html>

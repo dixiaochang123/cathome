@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>布局几何校验（离线复刻 Theme.ts + CatSprites.ts）</title>
+<style>
+  body { margin:0; padding:16px 20px; background:#F4EFE6; color:#3B3028;
+         font:13px/1.5 "Microsoft YaHei","PingFang SC",sans-serif; }
+  h2 { font-size:14px; margin:16px 0 6px; }
+  .wrap { display:flex; gap:18px; flex-wrap:wrap; }
+  canvas { background:#EEF8FC; border:1px solid #D8CFC2; }
+  .note { color:#7A6B5E; font-size:12px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+/* ===== 复刻 Theme.ts ===== */
+const DESIGN_W = 390, DESIGN_H = 780;
+const PAL = { box:'rgb(214,176,128)', boxDark:'rgb(178,139,95)', boxEdge:'rgb(150,112,72)',
+              btn:'rgb(255,186,84)', grass:'rgb(168,222,150)' };
+
+function buildLayout(tubeCount, cap) {
+  const n = tubeCount;
+  const cols = n > 12 ? 8 : (n > 5 ? 6 : 5);
+  const rows = Math.ceil(n / cols);
+  const tight = cols === 8;
+  const margin = tight ? 10 : 14;
+  const gap = tight ? 6 : 8;
+  const bw = (DESIGN_W - margin * 2 - gap * (cols - 1)) / cols;
+  const slotH = rows > 1 ? 28 : 40;
+  const pad = 7, foot = 4;
+  const bh = cap * slotH + pad * 2 + foot;
+  const top = rows > 1 ? 108 : 170;
+  const rowGap = 48;
+  const rBase = rows > 1 ? Math.min(tight ? 13 : 14, bw / 2 - (tight ? 7 : 8)) : 18;
+  const boxes = [];
+  for (let i = 0; i < n; i++) {
+    const col = i % cols, row = Math.floor(i / cols);
+    boxes.push({ x: margin + col * (bw + gap), y: top + row * (bh + rowGap), w: bw, h: bh,
+                 slotH, pad, foot, r: Math.min(rBase, bw / 2 - 6) });
+  }
+  const gridBottom = top + rows * (bh + rowGap) - rowGap;
+  return { boxes, gridBottom, cols, rows, bw, slotH };
+}
+function slotPos(b, k) {
+  return { x: b.x + b.w / 2, y: b.y + b.h - b.foot - b.pad - b.r - k * b.slotH };
+}
+
+/* ===== 复刻 CatSprites.ts 的摆放常量 ===== */
+const FACE_CY = 0.62, SCALE = 1.15;
+
+/* ===== 复刻 drawBox ===== */
+function rr(g, x, y, w, h, r) {
+  g.beginPath();
+  g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r);
+  g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  g.lineTo(x + r, y + h); g.quadraticCurveTo(x, y + h, x, y + h - r);
+  g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y); g.closePath();
+}
+function drawBox(g, b, selected) {
+  g.fillStyle = PAL.box; rr(g, b.x, b.y, b.w, b.h, 8); g.fill();
+  g.fillStyle = PAL.boxDark; rr(g, b.x, b.y + b.h - 6, b.w, 6, 4); g.fill();
+  g.strokeStyle = selected ? PAL.btn : PAL.boxEdge;
+  g.lineWidth = selected ? 4 : 2;
+  rr(g, b.x, b.y, b.w, b.h, 8); g.stroke();
+}
+
+const src = i => `../assets/resources/cats/cat${String(i).padStart(2,'0')}.png`;
+const imgs = [];
+const load = [];
+for (let i = 1; i <= 14; i++) { const im = new Image(); im.src = src(i); imgs.push(im);
+  load.push(new Promise(r => { im.onload = r; })); }
+
+const Z = 2;
+const root = document.getElementById('root');
+function panel(title, note) {
+  const h = document.createElement('h2'); h.textContent = title; root.appendChild(h);
+  if (note) { const p = document.createElement('div'); p.className='note'; p.textContent = note; root.appendChild(p); }
+  const w = document.createElement('div'); w.className = 'wrap'; root.appendChild(w);
+  const cv = document.createElement('canvas');
+  cv.width = DESIGN_W * Z; cv.height = 520 * Z; cv.style.width = DESIGN_W * Z + 'px'; cv.style.height = 520 * Z + 'px';
+  w.appendChild(cv);
+  const g = cv.getContext('2d'); g.scale(Z, Z);
+  g.fillStyle = PAL.grass; g.fillRect(0, 500, DESIGN_W, 20);
+  return g;
+}
+
+Promise.all(load).then(() => {
+  const cases = [
+    { n: 5,  cap: 4, title: '① 5 列（L1，5 箱）', tubes: [[1,2,3,4],[5,6,7],[8,9,10,11],[12,13,14],[1,2,3]] },
+    { n: 12, cap: 4, title: '② 6 列 × 2 行（12 箱）', tubes: Array.from({length:12},(_,i)=>[ (i%14)+1, ((i+3)%14)+1, ((i+6)%14)+1, ((i+9)%14)+1 ]) },
+    { n: 16, cap: 4, title: '③ 8 列 × 2 行（L2，16 箱）', tubes: Array.from({length:16},(_,i)=>[ (i%14)+1, ((i+3)%14)+1, ((i+6)%14)+1, ((i+9)%14)+1 ]) },
+  ];
+  cases.forEach((c, ci) => {
+    const lay = buildLayout(c.n, c.cap);
+    const note = `箱宽 ${lay.bw.toFixed(2)} / 格高 ${lay.slotH} / 脸半径 r=${lay.boxes[0].r} / 贴图边长 ${(lay.boxes[0].r*2*SCALE).toFixed(1)}`;
+    const g = panel(c.title, note);
+    lay.boxes.forEach((b, i) => {
+      drawBox(g, b, i === 1);
+      const t = c.tubes[i];
+      for (let k = 0; k < t.length; k++) {
+        const p = slotPos(b, k);
+        const d = b.r * 2 * SCALE;
+        // 与 CatSprites.draw 一致：精灵中心 = 脸中心 - (FACE_CY - 0.5) * d
+        const cy = p.y - (FACE_CY - 0.5) * d;
+        g.drawImage(imgs[t[k]-1], p.x - d/2, cy - d/2, d, d);
+      }
+    });
+    // 飞行猫（倒猫动画中点）
+    const b0 = lay.boxes[0], b1 = lay.boxes[1];
+    const d = b0.r * 2 * SCALE;
+    const fx = (b0.x + b1.x + b1.w/2 + b0.w/2) / 2, fy = b0.y - 26;
+    g.drawImage(imgs[ci+1], fx - d/2, fy - (FACE_CY-0.5)*d - d/2, d, d);
+  });
+  document.title = 'ready';
+});
+</script>
+</body>
+</html>

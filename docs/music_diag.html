@@ -1,0 +1,101 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>音乐按钮命中诊断</title></head>
+<body style="background:#333;font-family:sans-serif;color:#eee">
+<h3>音乐按钮：视觉 vs 命中区（1:1 复刻）</h3>
+<div>R=17, half=17.68, 中心(347,40)。红色半透明 = 命中区；黑色描边 = 视觉方块。</div>
+<canvas id="c" width="390" height="780" style="background:#fff"></canvas>
+<script>
+const C = {line:[74,59,50,255],lineSoft:[74,59,50,90],skyTop:[168,216,240,255],skyBot:[232,246,238,255],cloud:[255,255,255,235],cloudShade:[226,240,248,235],hillFar:[168,214,190,255],hillNear:[140,200,160,255],grass:[160,214,122,255],grassDark:[128,190,96,255],grassLight:[190,230,150,255],flowerW:[255,250,240,255],flowerY:[255,214,102,255],flowerP:[255,170,190,255],box:[226,188,140,255],boxLight:[240,208,164,255],boxDark:[196,152,104,255],boxDeep:[164,120,78,255],boxEdge:[140,100,64,255],boxIn:[150,108,70,255],tape:[246,232,200,255],tapeEdge:[210,188,150,255],cream:[255,248,236,255],creamDark:[238,226,206,255],ink:[62,52,46,255],inkSoft:[128,114,104,255],orange:[255,159,69,255],orangeDark:[224,120,34,255],orangeLight:[255,198,132,255],mint:[92,203,138,255],mintDark:[60,166,104,255],mintLight:[150,228,180,255],coral:[242,107,94,255],coralDark:[204,78,66,255],star:[255,200,64,255],starDark:[226,160,30,255],starOff:[214,200,184,255],wood:[206,160,108,255],woodDark:[168,122,76,255],woodLight:[226,186,136,255],shadow:[60,44,32,46],shadowDeep:[60,44,32,80],mask:[46,36,30,150],white:[255,255,255,255]};
+const R = 17, half = 17.68, cx = 347, cy = 40;
+function col(a){return a.length===4? 'rgba('+a[0]+','+a[1]+','+a[2]+','+a[3]/255+')':'rgba('+a[0]+','+a[1]+','+a[2]+',1)'}
+const ctx = document.getElementById('c').getContext('2d');
+function makeG(c){return {set fillColor(v){this._f=col(v)},set strokeColor(v){this._s=col(v)},set lineWidth(v){this._w=v},
+ moveTo(x,y){c.moveTo(x,y)},lineTo(x,y){c.lineTo(x,y)},quadraticCurveTo(a,b,d,e){c.quadraticCurveTo(a,b,d,e)},
+ close(){c.closePath()},circle(x,y,r){c.beginPath();c.arc(x,y,r,0,Math.PI*2)},ellipse(x,y,rx,ry){c.beginPath();c.ellipse(x,y,rx,ry,0,0,Math.PI*2)},
+ rect(x,y,w,h){c.beginPath();c.rect(x,y,w,h)},roundRect(x,y,w,h,r){c.beginPath();c.roundRect(x,y,w,h,Math.max(0,r))},
+ fill(){c.fillStyle=this._f;c.fill();c.beginPath()},stroke(){c.strokeStyle=this._s;c.lineWidth=this._w;c.stroke();c.beginPath()}}}
+// 1) 视觉方块
+const g = makeG(ctx);
+// 命中区（红色半透明）
+for(let dy=-half;dy<=half;dy+=0.5){for(let dx=-half;dx<=half;dx+=0.5){
+  if(hitMusicBtn(R, dx, dy)){ ctx.fillStyle='rgba(255,0,0,0.25)'; ctx.fillRect(cx+dx, cy+dy, 0.6, 0.6); }
+}}
+// 视觉方块
+function drawMusicButtonLocal(g,cx,cy,r,on,t){ drawMusicButtonLocal(g          , cx        , cy        , r        , on         , t        )       {
+    const bg = on ? C.orange : new Color(158, 148, 140, 255);
+    const geo = musicBtnGeom(r);
+    const half = geo.half;
+    const tl = geo.tl, tr = geo.tr, br = geo.br, bl = geo.bl;
+
+    // 四边微鼓 → 手绘感，不做成死板的正圆角矩形
+    const q = 0.9;
+    const softPath = ()       => {
+        g.moveTo(cx - half + tl, cy - half);
+        g.quadraticCurveTo(cx, cy - half - q * 0.5, cx + half - tr, cy - half); // 上边微鼓
+        g.quadraticCurveTo(cx + half, cy - half, cx + half, cy - half + tr);    // 右上圆角
+        g.quadraticCurveTo(cx + half + q, cy, cx + half, cy + half - br);       // 右边微鼓
+        g.quadraticCurveTo(cx + half, cy + half, cx + half - br, cy + half);    // 右下圆角
+        g.quadraticCurveTo(cx, cy + half + q * 0.6, cx - half + bl, cy + half); // 下边微鼓
+        g.quadraticCurveTo(cx - half, cy + half, cx - half, cy + half - bl);    // 左下圆角
+        g.quadraticCurveTo(cx - half - q, cy, cx - half, cy - half + tl);       // 左边微鼓
+        g.quadraticCurveTo(cx - half, cy - half, cx - half + tl, cy - half);    // 左上圆角
+        g.close();
+    };
+
+    // 胖软糖底板 + 深棕描边（与全页绘本描边统一），不画投影
+    g.fillColor = bg;
+    softPath();
+    g.fill();
+    g.strokeColor = C.line;
+    g.lineWidth = 4.2;  // 粗边：实心软糖感，不再是细线框
+    softPath();
+    g.stroke();
+
+    // 左上高光：一小段白色弧，软糖质感（关时更淡）
+    g.strokeColor = new Color(255, 255, 255, on ? 190 : 120);
+    g.lineWidth = 3;
+    g.moveTo(cx - half * 0.56, cy - half * 0.26);
+    g.quadraticCurveTo(cx - half * 0.44, cy - half * 0.6, cx - half * 0.06, cy - half * 0.64);
+    g.stroke();
+
+    // 白色八分音符：整体加胖（符头更大、符干符尾更粗），静态不旋转
+    const white = C.white;
+    g.fillColor = white;
+    g.circle(cx - 3.9, cy + 5.0, 5.0);
+    g.fill();
+    g.strokeColor = white;
+    g.lineWidth = 3.4;
+    g.moveTo(cx + 1.0, cy + 5.0);
+    g.lineTo(cx + 1.0, cy - 7.8);
+    g.stroke();
+    g.lineWidth = 3.6;
+    g.moveTo(cx + 1.0, cy - 7.8);
+    g.lineTo(cx + 6.2, cy - 5.0);
+    g.stroke();
+
+    if (on) {
+        // 声波：两条粗弧，随节拍轻微渐隐渐现（不是旋转）
+        const pulse = 0.5 + 0.5 * Math.sin(t * 3.4);
+        g.strokeColor = new Color(255, 255, 255, Math.round(110 + pulse * 145));
+        g.lineWidth = 2.6;
+        g.moveTo(cx + 7.2, cy - 3);
+        g.quadraticCurveTo(cx + 11.0, cy, cx + 7.2, cy + 3);
+        g.stroke();
+        g.strokeColor = new Color(255, 255, 255, Math.round(70 + pulse * 110));
+        g.moveTo(cx + 10.5, cy - 5);
+        g.quadraticCurveTo(cx + 15.0, cy, cx + 10.5, cy + 5);
+        g.stroke();
+    } else {
+        // 静音斜杠：粗线贯穿音符，一眼看出关
+        g.strokeColor = white;
+        g.lineWidth = 3.4;
+        g.moveTo(cx - 9, cy + 9);
+        g.lineTo(cx + 9, cy - 9);
+        g.stroke();
+    }
+} }
+drawMusicButtonLocal(g, cx, cy, R, true, 0.45);
+// 标注
+ctx.fillStyle='#000';ctx.font='12px sans-serif';
+ctx.fillText('中心(347,40)', cx-30, cy-25);
+ctx.fillText('命中区 35x35', cx-30, cy+55);
+</script></body></html>
