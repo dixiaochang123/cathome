@@ -1,0 +1,9 @@
+{
+  "host": "127.0.0.1",
+  "port": 28037,
+  "portMode": "fixed",
+  "autostart": true,
+  "toolProfile": "full",
+  "language": "zh",
+  "enableConsoleLogging": true
+}
