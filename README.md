@@ -55,15 +55,15 @@ docs/           UI 规格、美术参考、提审清单
 
 - 写入正式 AppID 与隐私协议配置
 - 配置 `cloudfunctionRoot` 及基础库版本（2.32.3）
-- 自动分包（`kittens` 资源分包到 `subpackages/kittens/`）
-- 主包体积检查（需小于 4MB）
+- 自动将猫咪动画和原创循环配乐《窗边暖阳》分别放入 `subpackages/kittens/` 和 `subpackages/music/`。
+- 按未压缩目录检查项目预算，主包为 3.5 MiB，各分包分别为 4 MiB，总计 20 MiB。上传时再核对开发者工具的统计。
 
 手动补丁脚本位于 `tools/patch_wechat_build.mjs` 与 `patch_build.bat`，作为兜底方案。
 
 ## 注意事项
 
 - 微信自 2021 年起不再允许静默获取用户头像昵称，首次进入游戏通过原生按钮引导授权
-- 开发者工具中会跳过原生授权层，方便调试
+- 好友页可重新授权。开发者工具和真机都走微信资料流程。提审前按 [微信提审清单](docs/微信提审清单.md) 核对隐私指引、头像下载和真机授权。
 - 激励视频仅在 `onClose` 回调中 `res.isEnded === true` 时发奖
 - 激励视频广告位 ID 需在 `assets/scripts/platform/WechatPlatform.ts` 中填写后才能使用
 - 上传前请确认主包体积、隐私协议、类目与备案均已配置完成
