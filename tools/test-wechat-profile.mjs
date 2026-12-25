@@ -6,7 +6,7 @@ globalThis.wx={
  getPrivacySetting:({success})=>success({needAuthorization:true}),
  requirePrivacyAuthorize:({fail})=>fail(),
  getWindowInfo:()=>({windowWidth:390,windowHeight:844}),
- createUserInfoButton:opt=>{style=opt.style;return {onTap(cb){tap=cb},destroy(){}}}
+ createUserInfoButton:opt=>{assert.equal(opt.withCredentials,false);style=opt.style;return {onTap(cb){tap=cb},destroy(){}}}
 };
 checkPrivacy(v=>ok=v);assert.equal(ok,false);
 wx.requirePrivacyAuthorize=({success})=>success();
@@ -36,7 +36,7 @@ assert.equal(result,'已取消授权');
 assert.equal(reads,2);
 requestUserProfile((r,reason)=>result=reason);
 tap({errMsg:'getUserInfo:fail privacy permission is not authorized'});
-assert.equal(result,'暂时无法使用微信资料，已继续游戏');
+assert.equal(result,'微信隐私授权未完成，请重试或跳过');
 assert.equal(reads,2);
 requestUserProfile(r=>result=r);
 tap({userInfo:{nickName:'橘子',avatarUrl:'http://thirdwx.qlogo.cn/avatar'}});
@@ -48,6 +48,17 @@ for(const user of [undefined,{...userInfo,nickName:'微信用户'},userInfo]){
  tap({userInfo:user});
  assert.deepEqual(result,user===userInfo?{nick:user.nickName,avatar:user.avatarUrl}:null);
 }
+wx.getSetting=({success})=>success({authSetting:{}});
+requestUserProfile(r=>result=r);
+tap({rawData:JSON.stringify(userInfo)});
+assert.equal(result.nick,'小喵');
+requestUserProfile(r=>result=r);
+tap({errMsg:'getUserInfo:ok',userInfo:JSON.stringify({nickName:'小白'})});
+assert.deepEqual(result,{nick:'小白',avatar:userInfo.avatarUrl});
+wx.getUserInfo=({fail})=>fail();
+requestUserProfile(r=>result=r);
+tap({userInfo:{nickName:'小白'}});
+assert.deepEqual(result,{nick:'小白',avatar:''});
 requestUserProfile(()=>assert.fail('late tap'));cancelUserProfile();tap({userInfo});
 const src=fs.readFileSync('assets/scripts/game/StrayCatGame.ts','utf8');
 assert.doesNotMatch(src,/STORE_INTRO|cat-home-intro-eight/);

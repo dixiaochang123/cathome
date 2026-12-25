@@ -255,6 +255,7 @@ export class StrayCatGame extends Component {
     private catScenes!: CatScenes;
     private garden!: Sprite;
     private interior!: Sprite;
+    private syncAgain = false;
     private field = new Panorama();
     private lounge = new Panorama();
     private residents: Resident[] = [];
@@ -276,6 +277,8 @@ export class StrayCatGame extends Component {
     /** 好友头像 Sprite：加载微信头像 URL，失败时回退昵称首字圆 */
     private avatarSprite: Sprite | null = null;
     private avatarUrl = '';
+    private avatarRetryAt = 0;
+    private profileRequest = 0;
     private labelBack: Node | null = null;
     private labelFront: Node | null = null;
     private labelPool: Node[] = [];
@@ -697,12 +700,14 @@ export class StrayCatGame extends Component {
         n.setPosition(x, -y, 0);
         n.getComponent(UITransform)!.setContentSize(d, d);
         if (!url) { n.active = false; return; }
-        if (this.avatarUrl === url) { n.active = !!sp.spriteFrame; return; }
+        if (this.avatarUrl === url && (!this.avatarRetryAt || this.t<this.avatarRetryAt)) { n.active = !!sp.spriteFrame; return; }
+        this.avatarRetryAt=0;
         this.avatarUrl = url;
         sp.spriteFrame = null;
         n.active = false;
         assetManager.loadRemote<ImageAsset>(url, { ext: '.png' }, (err, img) => {
-            if (err || !img || this.avatarUrl !== url || !sp.isValid) return;
+            if (this.avatarUrl !== url || !sp.isValid) return;
+            if(err || !img) {this.avatarRetryAt=this.t+12;return;}
             const tex = new Texture2D();
             tex.image = img;
             const frame = new SpriteFrame();
@@ -1460,7 +1465,7 @@ export class StrayCatGame extends Component {
             if (Math.abs(x - 195) <= 95 && Math.abs(y - 495) <= 24) this.closeProfileOnboard();
             else if (this.profileError && Math.abs(x - 195) <= 120 && Math.abs(y - 427) <= 23) {
                 this.closeProfileOnboard();
-                this.prepareEntryProfile();
+                this.prepareEntryProfile(true);
             }
             return;
         }
@@ -1703,10 +1708,11 @@ export class StrayCatGame extends Component {
     // ==================== 首次头像昵称引导 ====================
 
     /** 首屏先处理授权，不让检查权限和显示原生按钮消耗动画时长。 */
-    private prepareEntryProfile(): void {
+    private prepareEntryProfile(manual=false): void {
+        const request=++this.profileRequest;
         this.introPrivacyPending = true;
         checkPrivacy(allowed => {
-            if (!this.isValid) return;
+            if (!this.isValid || request!==this.profileRequest) return;
             if (!allowed) {
                 this.introPrivacyPending = false;
                 this.profileOnboarding = true;
@@ -1715,9 +1721,17 @@ export class StrayCatGame extends Component {
                 return;
             }
             readAuthorizedProfile(info => {
-                if (!this.isValid) return;
+                if (!this.isValid || request!==this.profileRequest) return;
                 this.introPrivacyPending = false;
-                if (!info) { this.startProfileOnboard(); return; }
+                if (!info || !info.nick || !info.avatar) {
+                    const state=this.room.state();
+                    if(info) this.room.setMyProfile(info.nick,info.avatar);
+                    if(!manual && state.myNick && state.myAvatar){this.render();return;}
+                    this.startProfileOnboard();return;
+                }
+                if(manual) this.showToast('已更新微信头像和昵称');
+                this.profileOnboarding=false;
+                cancelUserProfile();
                 if (this.room.setMyProfile(info.nick, info.avatar) && (globalThis as any).wx?.cloud) {
                     void this.roomAction('sync');
                 }
@@ -1730,11 +1744,12 @@ export class StrayCatGame extends Component {
         this.profileError = '';
         this.profileOnboarding = true;
         this.render(); // 先画遮罩，原生按钮随后浮上来盖在上面
+        const request=this.profileRequest;
         requestUserProfile((info, reason) => {
-            if (!this.profileOnboarding) return; // 已被 skip 关掉
+            if (!this.profileOnboarding || request!==this.profileRequest || !this.isValid) return; // 已被 skip 关掉
             if (info) {
                 this.room.setMyProfile(info.nick, info.avatar);
-                this.showToast('已设置微信昵称：' + (info.nick || '微信用户'));
+                this.showToast(info.nick && info.avatar?'已设置微信头像和昵称':info.nick?'昵称已保存，头像可在好友页重试':'头像已保存，昵称可在好友页重试');
                 if ((globalThis as any).wx?.cloud) void this.roomAction('sync');
             } else {
                 this.profileError = reason || '未获取到微信资料';
@@ -1748,6 +1763,7 @@ export class StrayCatGame extends Component {
     /** 关闭首次引导：收起遮罩、销毁可能还挂着的原生按钮 */
     private closeProfileOnboard(): void {
         if (!this.profileOnboarding) return;
+        this.profileRequest++;
         this.profileOnboarding = false;
         cancelUserProfile();
         this.render();
@@ -1818,10 +1834,15 @@ export class StrayCatGame extends Component {
             }
         };
         const social = ['friends','add','visit','gift','invite','sync','public'].indexOf(action) >= 0;
-        if (social && this.networking) return;
+        if (social && this.networking) { if(action==='sync') this.syncAgain=true; return; }
         if (social) this.networking = true;
         try {
             if (action === 'start') { this.handleButton('start'); return; }
+            if(action==='authorize'){
+                if(!wx){this.showToast('请在微信小游戏内授权');return;}
+                if(!this.introPrivacyPending) this.prepareEntryProfile(true);
+                return;
+            }
             if (action === 'throw') {
                 const c=this.residents[this.roomIndex];
                 if(!c) return;
@@ -1908,7 +1929,10 @@ export class StrayCatGame extends Component {
                 || (raw && !/cloud\.|callFunction|functions execute fail/i.test(raw) ? raw : '云端暂未连接，可稍后同步');
             this.showToast(text);
         } finally {
-            if (social) this.networking=false;
+            if (social) {
+                this.networking=false;
+                if(this.syncAgain){this.syncAgain=false;void this.roomAction('sync');}
+            }
             this.render();
         }
     }
@@ -1970,7 +1994,10 @@ export class StrayCatGame extends Component {
             label('你已给 ' + s.cats.length + ' 只小猫一个家', 525, 15);
             return;
         }
-        if (this.roomPanel === 'home' && state.myAvatar) this.showAvatar(state.myAvatar, 120, 37, 30);
+        if (this.roomPanel === 'home' && state.myAvatar) {
+            this.label((state.myNick||'我').slice(0,1),120,37,14,C.ink,true);
+            this.showAvatar(state.myAvatar,120,37,30);
+        }
 
         if(this.roomPanel==='shop') {
             cloudCard(g,20,87,350,49,24);
@@ -1997,7 +2024,8 @@ export class StrayCatGame extends Component {
             return;
         }
         if(this.roomPanel==='friends') {
-            label(state.myNick ? '我 · '+Array.from(String(state.myNick)).slice(0,14).join('') : '游客', 128);
+            this.label(state.myNick?'我 · '+Array.from(String(state.myNick)).slice(0,8).join(''):'游客',113,128,15,C.ink,true);
+            button('authorize',214,107,141,state.myAvatar && state.myNick?'更新微信资料':'授权头像昵称');
             label('我的猫舍号　'+(s.friendCode || '待同步'),172);
             button('add',28,220,155,'加好友',true); button('sync',206,220,155,this.networking?'同步中':'同步');
             pager(s.friends.length);

@@ -46,8 +46,10 @@ interface WxUserInfo {
     avatarUrl?: string;
 }
 
+type ProfileReply = {userInfo?: WxUserInfo | string; rawData?: string; errMsg?: string; errCode?: number; errno?: number};
+
 interface WxUserInfoButton {
-    onTap(cb: (res: { userInfo?: WxUserInfo; errMsg?: string; errCode?: number; errno?: number }) => void): void;
+    onTap(cb: (res: ProfileReply) => void): void;
     offTap?(cb: (res: { userInfo?: WxUserInfo }) => void): void;
     destroy(): void;
     show?(): void;
@@ -61,12 +63,15 @@ interface Wx {
     }): void;
     getUserInfo?(opt: {
         withCredentials: false;
-        success: (res: { userInfo?: WxUserInfo }) => void;
+        lang: 'zh_CN';
+        success: (res: ProfileReply) => void;
         fail: () => void;
     }): void;
     createRewardedVideoAd(opt: { adUnitId: string }): WxAd;
     createUserInfoButton?(opt: {
         type: 'text';
+        withCredentials: false;
+        lang: 'zh_CN';
         text: string;
         style: Record<string, string | number>;
     }): WxUserInfoButton;
@@ -203,10 +208,35 @@ function getWxDirect(): (Wx & { getWindowInfo?: () => { windowWidth?: number; wi
 
 type PlayerProfile = { nick: string; avatar: string };
 
-function parseProfile(u?: WxUserInfo): PlayerProfile | null {
-    const nick = u?.nickName?.trim();
-    const avatar = u?.avatarUrl?.trim().replace(/^http:\/\/((?:[\w-]+\.)*qlogo\.cn)\//i, 'https://$1/');
-    return nick && nick !== '微信用户' && avatar && /^https:\/\//i.test(avatar) ? { nick, avatar } : null;
+function parseProfile(res?: ProfileReply): PlayerProfile | null {
+    let nick='', avatar='';
+    for(const raw of [res?.userInfo,res?.rawData]){
+        if(!raw) continue;
+        try {
+            const u:WxUserInfo=typeof raw==='string'?JSON.parse(raw):raw;
+            const name=typeof u?.nickName==='string'?u.nickName.trim():'';
+            if(name==='微信用户' || name==='WeChat User') continue;
+            if(!nick && name) nick=name;
+            if(!avatar && typeof u?.avatarUrl==='string'){
+                const url=u.avatarUrl.trim().replace(/^http:\/\/((?:[\w-]+\.)*qlogo\.cn)\//i,'https://$1/');
+                if(/^https:\/\//i.test(url))avatar=url;
+            }
+        } catch { /* 个别基础库只填充其中一个字段 */ }
+    }
+    return nick || avatar ? {nick,avatar} : null;
+}
+
+function readInfo(wx:Wx,done:(p:PlayerProfile|null)=>void){
+    let settled=false;
+    const finish=(profile:PlayerProfile|null)=>{
+        if(settled)return;
+        settled=true;clearTimeout(timer);done(profile);
+    };
+    const timer=setTimeout(()=>finish(null),4000);
+    try {
+        if(!wx.getUserInfo){finish(null);return;}
+        wx.getUserInfo({withCredentials:false,lang:'zh_CN',success:r=>finish(parseProfile(r)),fail:()=>finish(null)});
+    } catch {finish(null);}
 }
 
 /** 只读已有授权。未授权或微信未返回完整资料时，交给首页的原生按钮。 */
@@ -226,9 +256,7 @@ export function readAuthorizedProfile(done: (profile: PlayerProfile | null) => v
         wx.getSetting({
             success: res => {
                 if (settled || !res?.authSetting?.['scope.userInfo']) { fail(); return; }
-                try {
-                    wx.getUserInfo!({ withCredentials: false, success: r => finish(parseProfile(r?.userInfo)), fail });
-                } catch { fail(); }
+                readInfo(wx,finish);
             },
             fail,
         });
@@ -260,7 +288,7 @@ export function requestUserProfile(
             textAlign: 'center', fontSize: 16, borderRadius: 23,
         };
         cancelUserProfile(); // 先清掉上一次的，避免叠加
-        const btn = wx.createUserInfoButton({ type: 'text', text: (opt && opt.text) || '点此授权头像和昵称', style });
+        const btn = wx.createUserInfoButton({ type: 'text', withCredentials:false, lang:'zh_CN', text: (opt && opt.text) || '点此授权头像和昵称', style });
         profileBtn = btn;
         let settled = false;
         btn.onTap((res) => {
@@ -268,22 +296,28 @@ export function requestUserProfile(
             settled = true;
             try { btn.destroy(); } catch (e) { /* ignore */ }
             if (profileBtn === btn) profileBtn = null;
-            const profile = parseProfile(res?.userInfo);
-            if (profile) { done(profile); return; }
+            const profile = parseProfile(res);
             const msg = res?.errMsg || '';
             if (/privacy/i.test(msg)) {
                 // 仅凭 privacy 不能区分未声明接口、授权未完成等情况。不要记录用户资料。
                 console.warn('[微信头像昵称] createUserInfoButton.onTap', res?.errno ?? res?.errCode, msg);
-                done(null, '暂时无法使用微信资料，已继续游戏');
+                done(null, '微信隐私授权未完成，请重试或跳过');
                 return;
             }
             if (/deny|denied|cancel/i.test(msg)) { done(null, '已取消授权'); return; }
-            if (/:ok$/i.test(msg)) {
-                readAuthorizedProfile(value => done(value, value ? undefined : '微信未返回有效头像和昵称'));
+            if (profile?.nick && profile.avatar) {done(profile);return;}
+            // 按钮已确认授权时直接补读，避免 getSetting 尚未刷新导致误判。
+            if (/:ok\b/i.test(msg) || profile) {
+                readInfo(wx, extra=>{
+                    const nick=profile?.nick || extra?.nick || '';
+                    const avatar=profile?.avatar || extra?.avatar || '';
+                    if(nick || avatar) done({nick,avatar});
+                    else done(null,'微信未返回头像昵称，请检查授权设置');
+                });
                 return;
             }
-            console.warn('[微信头像昵称]', msg || '未返回完整用户资料');
-            done(null, '微信未返回有效头像和昵称');
+            console.warn('[微信资料] 按钮回调异常',res?.errno ?? res?.errCode,msg);
+            done(null,'微信未返回资料，可重试或跳过');
         });
         btn.show?.();
     } catch (e) {

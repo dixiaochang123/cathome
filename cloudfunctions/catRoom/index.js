@@ -32,7 +32,10 @@ exports.main = async function (req) {
     const p=req.profile || {};
     const cats=(p.cats || []).slice(0,12).filter(c=>Number.isInteger(c.coat)&&c.coat>=1&&c.coat<=14)
       .map(c=>({key:String(c.key).slice(0,160),coat:c.coat,name:String(c.name).slice(0,20)}));
-    await profiles.doc(code).update({data:{cats,decor:(p.decor || []).slice(0,6).map(String),publicRoom:!!p.publicRoom,nick:String(p.nick||'').slice(0,32),avatar:String(p.avatar||'').slice(0,500)}});
+    await profiles.doc(code).update({data:{cats,decor:(p.decor || []).slice(0,6).map(String),publicRoom:!!p.publicRoom,
+      ...(p.nick ? {nick:String(p.nick).slice(0,32)} : {}),
+      ...(p.avatar ? {avatar:String(p.avatar).slice(0,500)} : {})
+    }});
     const query={target:code};
     if (req.cursor) query._id=db.command.gt(String(req.cursor));
     const rows=(await events.where(query).orderBy('_id','asc').limit(100).get()).data;
