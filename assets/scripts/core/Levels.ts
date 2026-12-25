@@ -9,7 +9,7 @@
  *
  * 第二关随机：每次进入从关卡池（core/PoolL2.ts，离线生成）取一局，
  *   并避开本机最近玩过的 RECENT_N 局。14 色 / 16 箱 / 2 空箱。
- *   星级线与步数上限按每局最优步数等比给，比例沿用原第二关（二星 4/3，上限 1.8），
+ *   星级线与步数上限按每局最优步数等比给，比例沿用原第二关（二星 4/3，上限 1.25），
  *   难度来自牌局本身，不靠卡步数。未经试玩验证 [PLACEHOLDER]。
  *   池子缺失时退回原固定牌局（种子 58，10 色）。
  */
@@ -63,7 +63,7 @@ const L1: LevelData = {
     tubes: [[2, 1, 3, 1], [1, 3, 1, 3], [2, 2, 2, 3], [], []],
 };
 
-const L2_TIP = ['连续三副牌，步数累计，第三副归位后通关。', '卡住就点「打乱」（算 1 步），步数用完可看广告加步。'];
+const L2_TIP = ['把所有小猫按花色归位到纸箱里就能通关。', '卡住就点「打乱」（算 1 步），步数用完可看广告加步。'];
 
 const RECENT_KEY = 'cat-home-l2-recent';
 const RECENT_N = 12;
@@ -78,7 +78,7 @@ const L2_FIXED: LevelData = {
     optimal: 33,
     traps: 57386,
     stars: [33, 44],
-    limit: 60,
+    limit: 42,
     shuffles: 3,
     tip: L2_TIP,
     tubes: [[1, 6, 10, 10], [3, 5, 4, 2], [9, 4, 8, 2], [3, 2, 5, 6], [9, 7, 6, 6], [3, 7, 8, 1], [9, 3, 1, 2], [10, 9, 4, 10], [8, 4, 5, 8], [1, 7, 7, 5], [], []],
@@ -119,7 +119,7 @@ function buildL2(index: number): LevelData {
         tubes: d.tubes,
         solution: d.solution,
         stars: [d.optimal, Math.ceil((d.optimal * 4) / 3)],
-        limit: Math.ceil(d.optimal * 1.8),
+        limit: Math.ceil(d.optimal * 1.25),
     };
     return lv;
 }

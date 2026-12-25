@@ -595,7 +595,7 @@ export class StrayCatGame extends Component {
         this.runDate = dayKey();
         this.li = i;
         this.catTaps = 0;
-        this.boards = i === 0 ? [pickL1(storage)] : Array.from({ length: 3 }, () => pickL2(storage));
+        this.boards = i === 0 ? [pickL1(storage)] : [pickL2(storage)];
         this.stage = 0;
         this.previewingBoards = false;
         this.moves = 0;
@@ -999,7 +999,7 @@ export class StrayCatGame extends Component {
             // 只有每日挑战通关才锁当天；主线第二关随便玩，不影响每日挑战
             if (this.previewingBoards) {
                 this.scene = 'title';
-                this.showToast('三副牌已体验完');
+                this.showToast('第二关已体验完');
             } else this.declareWin(this.l2Mode === 'daily');
         } else {
             if (this.moves >= this.limitNow()) { this.setOver(); return; }
@@ -1074,7 +1074,7 @@ export class StrayCatGame extends Component {
         // 初始牌面直接用已验证的解。求解超时不收费，避免提示无意义的倒空箱循环。
         const initial = this.history.length === 0 ? this.level?.solution?.[0] : undefined;
         const move = initial || solve(this.tubes, this.cap, { optimal: false, maxNodes: 120000, timeCapMs: 180 }).path?.[0];
-        if (!move) { this.showToast('暂未找到解法，试试撤销或打乱'); return; }
+        if (!move) { this.showToast('暂未找到解法，试试打乱'); return; }
         this.rememberMove();
         this.scouts--;
         this.hint = { from: move[0], to: move[1], until: this.t + 3 };
@@ -1087,20 +1087,6 @@ export class StrayCatGame extends Component {
         this.stuck = false;
         if (this.moves >= this.limitNow()) this.setOver();
         else this.onMoveDone(false);
-        this.checkpoint();
-        this.render();
-    }
-
-    private undo(): void {
-        if (this.swapping) { this.swapping = false; this.selected = -1; this.render(); return; }
-        if (this.anim || !this.history.length || this.win || this.over || this.ad || this.shuffling) return;
-        const h = this.history.pop()!;
-        this.tubes = h.tubes;
-        this.moves = h.moves;
-        this.shuffles = h.shuffles;
-        this.swaps = h.swaps; this.scouts = h.scouts; this.taunt = h.taunt; this.hint = null;
-        this.selected = -1;
-        this.stuck = false;
         this.checkpoint();
         this.render();
     }
@@ -1130,7 +1116,7 @@ export class StrayCatGame extends Component {
             }
             this.shuffling = false;
             if (!st.found) {
-                this.showToast('这局洗不出新局面，撤销一步试试');
+                this.showToast('这局洗不出新局面，点重来试试');
                 this.render();
                 return;
             }
@@ -1362,7 +1348,6 @@ export class StrayCatGame extends Component {
                 else { this.scene = 'title'; this.win = null; this.render(); }
                 break;
             case 'back2': this.scene = 'title'; this.win = null; this.render(); break;
-            case 'undo': this.undo(); break;
             // 重开：第一关不扣次数，但每次都换一局新牌面；第二关每日挑战每次重开算一次机会，主线重开不扣
             case 'restart':
             case 'again':
@@ -2207,7 +2192,7 @@ export class StrayCatGame extends Component {
 
         this.btn(g, 'back', 16, 15, 65, 40, '返回', false);
         const title = this.li === 0 ? lv.name : (this.previewingBoards ? '试玩' :
-            this.l2Mode === 'daily' ? '每日挑战' : '第二关') + ' · 第 ' + (this.stage + 1) + '/3 副';
+            this.l2Mode === 'daily' ? '每日挑战' : lv.name);
         drawSign(g, 195, 35, 196, 42);
         this.label(title, 195, 35, 16, C.cream, true);
         drawPanel(g, 16, 71, 358, 53, 18);
@@ -2279,9 +2264,9 @@ export class StrayCatGame extends Component {
             const by = lay.buttonsY;
             let tip = this.swapping ? '选两个箱子交换顶猫 · 消耗 2 步'
                 : this.hint ? '点绿色标记的箱子，把小猫送过去'
-                : this.stuck ? '暂时没有走法，试试撤销或打乱'
+                : this.stuck ? '暂时没有走法，试试打乱'
                 : this.selected >= 0 ? '点同色或空箱移动，再点原箱取消'
-                : this.li === 0 ? '点一箱猫，再点同色或空箱' : '三副连闯 · 换位和探路各用 2 步';
+                : this.li === 0 ? '点一箱猫，再点同色或空箱' : '换位和探路各用 2 步';
             if (this.shuffling) tip = '正在寻找可解的牌面…';
             if (this.bubble && !this.hint && !this.swapping) this.drawBubble(g, this.bubble.text, by - 49);
             else {
@@ -2290,24 +2275,24 @@ export class StrayCatGame extends Component {
                 this.label(tip, 195, by - 30, 14, C.ink, true);
             }
             const skills: [string, string, number, boolean][] = [
-                ['undo', '撤销', this.history.length, !this.history.length && !this.swapping],
                 ['shuffle', '打乱', this.shuffles, !this.shuffles || rest <= 1],
                 ['swap', this.swapping ? '取消' : '换位', this.swaps, !this.swaps || rest <= 2],
                 ['scout', '探路', this.scouts, !this.scouts || rest <= 2],
             ];
+            // 去掉撤销后只剩 3 个技能键：84 宽、间距 54，左右各留 15，均匀铺满 360
             skills.forEach(([id, name, count, disabled], i) => {
-                const x = 15 + i * 92;
+                const x = 15 + i * 138;
                 const locked = disabled || !!this.anim || this.shuffling;
                 const dy = this.pressedId === id ? 3 : 0;
                 drawButton(g, x, by, 84, 56, id === 'swap' && this.swapping, !!dy, locked);
                 this.label(name, x + 42, by + 18 + dy, 16, locked ? C.inkSoft : C.ink, true);
-                const detail = i === 0 ? (this.swapping ? '取消换位' : '退回步数') : (i === 1 ? '1' : '2') + ' 步 · ' + count + ' 次';
+                const detail = id === 'swap' && this.swapping ? '取消换位' : (i === 0 ? '1' : '2') + ' 步 · ' + count + ' 次';
                 this.label(detail, x + 42, by + 39 + dy, 11, C.inkSoft, false);
                 if (!locked) this.buttons.push({ id, x, y: by, w: 84, h: 56 });
             });
             const hasNext = this.li === 0 || this.stage + 1 < this.boards.length;
             this.btn(g, 'restart', 15, by + 72, hasNext ? 108 : 174, 40, '重来', false);
-            if (hasNext) this.btn(g, 'previewNext', 135, by + 72, 112, 40, this.li === 0 ? '下一关' : '试玩下副', false);
+            if (hasNext) this.btn(g, 'previewNext', 135, by + 72, 112, 40, '下一关', false);
             this.btn(g, 'autoWin', hasNext ? 259 : 201, by + 72, hasNext ? 116 : 174, 40, '一键通关', true);
         }
     }
