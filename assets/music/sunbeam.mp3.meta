@@ -2,7 +2,7 @@
   "ver": "1.0.0",
   "importer": "audio-clip",
   "imported": true,
-  "uuid": "3625e503-b2e1-4048-97e1-d49ff068031a",
+  "uuid": "2bf55a27-f556-4bde-b00e-ad599563faa7",
   "files": [
     ".json",
     ".mp3"
@@ -12,3 +12,4 @@
     "downloadMode": 0
   }
 }
+

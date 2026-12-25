@@ -157,26 +157,42 @@ export class CatScenes {
         });
         this.runners = paths.map(() => sprite(parent, 'Runner'));
         this.runners.forEach(s => s.node.active = false);
-        resources.load('ui/gallop/texture', Texture2D, (err, tex) => {
-            if (!parent.isValid) return;
-            if (!err) {
-                // 每两只猫并排，按正面、斜前方、侧面各四帧拆分。
-                const cell = tex.width / 8;
-                for (let breed = 0; breed < 8; breed++) for (let i = 0; i < 12; i++) {
-                    const x = breed % 2 * 4 + i % 4;
-                    const y = Math.floor(breed / 2) * 3 + Math.floor(i / 4);
-                    this.running.push(region(tex, x * cell, y * cell, cell, cell));
-                }
-            }
+        // 弱网下允许跳过跑动动画，避免分包下载阻塞开场。
+        const finish = () => {
+            if (!parent.isValid || this.ready) return;
             this.ready = true;
             redraw();
-        });
-        resources.load('ui/residents/texture', Texture2D, (err, tex) => {
-            if (err || !parent.isValid) return;
-            for (let i = 0; i < 14; i++) {
-                this.seated.push(region(tex, i % 4 * 160, Math.floor(i / 4) * 160, 160, 160));
+        };
+        const timeout = setTimeout(finish, 5000);
+        assetManager.loadBundle('kittens', (error, bundle) => {
+            if (!parent.isValid) return;
+            if (error || !bundle) {
+                clearTimeout(timeout);
+                finish();
+                return;
             }
-            redraw();
+            bundle.load('gallop/texture', Texture2D, (err, tex) => {
+                if (!parent.isValid) return;
+                if (!err) {
+                    // 每两只猫并排，按正面、斜前方、侧面各四帧拆分。
+                    const cell = tex.width / 8;
+                    for (let breed = 0; breed < 8; breed++) for (let i = 0; i < 12; i++) {
+                        const x = breed % 2 * 4 + i % 4;
+                        const y = Math.floor(breed / 2) * 3 + Math.floor(i / 4);
+                        this.running.push(region(tex, x * cell, y * cell, cell, cell));
+                    }
+                }
+                clearTimeout(timeout);
+                this.ready = true;
+                redraw();
+            });
+            bundle.load('residents/texture', Texture2D, (err, tex) => {
+                if (err || !parent.isValid) return;
+                for (let i = 0; i < 14; i++) {
+                    this.seated.push(region(tex, i % 4 * 160, Math.floor(i / 4) * 160, 160, 160));
+                }
+                redraw();
+            });
         });
     }
 

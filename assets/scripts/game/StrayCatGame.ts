@@ -394,7 +394,7 @@ export class StrayCatGame extends Component {
         this.avatarSprite.sizeMode = Sprite.SizeMode.CUSTOM;
         avatarNode.active = false;
 
-        this.initAudio();                        // 《爪印小径》 + 吐槽朗读
+        this.initAudio();                        // 《窗边暖阳》 + 吐槽朗读
 
         // 微信平台注入：广告位配了才接管 onAd；微信环境关掉分享奖励（合规）
         const caps = setupPlatform(this);
@@ -713,7 +713,7 @@ export class StrayCatGame extends Component {
     }
 
     // ==================== 音频 ====================
-    // bgm 循环播放《爪印小径》（右上角可关），voice 一次性放吐槽朗读。
+    // bgm 循环播放《窗边暖阳》（右上角可关），voice 一次性放吐槽朗读。
     private bgm: AudioSource | null = null;
     private bgmNode: Node | null = null;
     private bgmClip: AudioClip | null = null;
@@ -721,6 +721,7 @@ export class StrayCatGame extends Component {
     private bgmOn = true;
     /** 平台普遍要求首次点击后才能出声：记一个「还没真正播起来」的标记，第一次触摸时补播 */
     private bgmPending = false;
+    private loadingMusic = false;
     private voice: AudioSource | null = null;
     /** 归位音效：独立 AudioSource，和吐槽朗读互不打断 */
     private sfx: AudioSource | null = null;
@@ -762,11 +763,7 @@ export class StrayCatGame extends Component {
         this.sfx.volume = 0.8;
 
         this.bgmOn = storage.get(STORE_BGM) !== '0';
-        resources.load('audio/pawprint-lane', AudioClip, (err, clip) => {
-            if (err || !clip) return; // 没放音频就静音运行
-            this.bgmClip = clip;
-            if (this.bgmOn) this.startBgm();
-        });
+        if(this.bgmOn) this.loadMusic();
         resources.load('audio/match', AudioClip, (err, clip) => {
             if (!err && clip) this.sfxClip = clip;
         });
@@ -780,6 +777,30 @@ export class StrayCatGame extends Component {
             this.sfx.clip = this.sfxClip;
             this.sfx.play();
         } catch (e) { /* 平台不支持：只留爆星动效 */ }
+    }
+
+    private loadMusic(): void {
+        if(this.loadingMusic || this.bgmClip) return;
+        this.loadingMusic=true;
+        const fail=()=>{
+            this.loadingMusic=false;
+            if(this.bgmOn){
+                this.bgmOn=false;
+                this.showToast('音乐加载失败，点音乐按钮可重试');
+                this.render();
+            }
+        };
+        assetManager.loadBundle('music',(err,bundle)=>{
+            if(!this.isValid)return;
+            if(err){fail();return;}
+            bundle.load('sunbeam',AudioClip,(error,clip)=>{
+                if(!this.isValid)return;
+                if(error || !clip){fail();return;}
+                this.loadingMusic=false;
+                this.bgmClip=clip;
+                if(this.bgmOn)this.startBgm();
+            });
+        });
     }
 
     private startBgm(): void {
@@ -827,7 +848,7 @@ export class StrayCatGame extends Component {
     private toggleBgm(): void {
         this.bgmOn = !this.bgmOn;
         storage.set(STORE_BGM, this.bgmOn ? '1' : '0');
-        if (this.bgmOn) this.startBgm(); else this.stopBgm();
+        if (this.bgmOn) { if(this.bgmClip)this.startBgm();else this.loadMusic(); } else this.stopBgm();
         this.showToast(this.bgmOn ? '背景音乐：开' : '背景音乐：关', 1200);
         this.render();
     }
